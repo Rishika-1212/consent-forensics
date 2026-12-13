@@ -2,6 +2,7 @@
 
 [![Live App](https://img.shields.io/badge/Live%20App-consent--forensics.vercel.app-008080?style=flat-square)](https://consent-forensics.vercel.app)
 [![Backend API](https://img.shields.io/badge/API-Render%20FastAPI-0F172A?style=flat-square)](https://consent-forensics.onrender.com/health)
+[![Team BiryaniPaglus](https://img.shields.io/badge/Team-BiryaniPaglus-008080?style=flat-square)](#team)
 [![React 19](https://img.shields.io/badge/Frontend-React%2019%20%2B%20TypeScript-0F172A?style=flat-square)](frontend/)
 [![FastAPI](https://img.shields.io/badge/Backend-FastAPI%20%2B%20OpenCV-008080?style=flat-square)](backend/)
 [![Adaption](https://img.shields.io/badge/Classifier-Adaption%20stack%2Fdarkpattern--court--stack-B45309?style=flat-square)](ai_pipeline/)
@@ -9,7 +10,7 @@
 
 Forensic audit workbench for detecting multi-step Indian dark patterns, computing Choice Asymmetry Index (CAI) and rupee price drift, and generating National Consumer Helpline (NCH) complaint PDF dossiers grounded in CCPA Dark Patterns Guidelines (2023) and DPDP Act (2023) Section 6(4).
 
-**Team:** `BiryaniPaglus`  · **Live Demo:** [https://consent-forensics.vercel.app](https://consent-forensics.vercel.app)
+**Team:** `BiryaniPaglus` · **Team Leader:** Rishika Lawankar · **Team Members:** Aastha Singh, Riya Chheda, Arnav Kothavade · **Live Demo:** [https://consent-forensics.vercel.app](https://consent-forensics.vercel.app)
 
 ---
 
@@ -150,3 +151,14 @@ npm run dev
 pytest backend\tests ai_pipeline\tests -v
 python -m ai_pipeline.evaluate_benchmark
 ```
+
+---
+
+## Team
+
+**Team Name:** BiryaniPaglus
+
+- **Team Leader:** Rishika Lawankar
+- **Team Members:** Aastha Singh, Riya Chheda, Arnav Kothavade
+
+Built by **Team BiryaniPaglus** for Indian Digital Consumer Protection (CCPA Guidelines 2023 & DPDP Act 2023 Sec. 6(4)).
