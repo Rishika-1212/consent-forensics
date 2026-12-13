@@ -430,14 +430,31 @@ async def analyze_async(
         state_graph, metrics_payload = adaption_client.screens_to_graph_and_metrics(
             screen_dicts, edge_dicts, metric_dict
         )
-        outcome = await llm_client.classify_detailed(state_graph, metrics_payload, flow_id=audit_id)
-        if outcome.classification is None:
-            raise adaption_client.ResponseValidationError(
-                outcome.validation_errors, outcome.raw_payload or {}
+        try:
+            outcome = await llm_client.classify_detailed(state_graph, metrics_payload, flow_id=audit_id)
+        except adaption_client.AdaptionError as exc:
+            log.warning(
+                "graph.classifier_fallback_to_local",
+                extra={"audit_id": audit_id, "reason": str(exc)[:300]},
             )
-        violations, summary_en, summary_hi = _merge_llm_with_local(screens, local, outcome.classification)
-        classifier_engine = f"{outcome.endpoint_role}:{outcome.model_id}"
-        latency_ms = outcome.latency_ms
+            violations = [_to_violation(f) for f in local.findings]
+            summary_en, summary_hi = local.summary_en, local.summary_hi
+            classifier_engine = f"{local.engine} (fallback)"
+            latency_ms = local.latency_ms
+        else:
+            if outcome.classification is None:
+                log.warning(
+                    "graph.classifier_invalid_fallback",
+                    extra={"audit_id": audit_id, "errors": outcome.validation_errors[:3]},
+                )
+                violations = [_to_violation(f) for f in local.findings]
+                summary_en, summary_hi = local.summary_en, local.summary_hi
+                classifier_engine = f"{local.engine} (fallback)"
+                latency_ms = outcome.latency_ms
+            else:
+                violations, summary_en, summary_hi = _merge_llm_with_local(screens, local, outcome.classification)
+                classifier_engine = f"{outcome.endpoint_role}:{outcome.model_id}"
+                latency_ms = outcome.latency_ms
     else:
         violations = [_to_violation(f) for f in local.findings]
         summary_en, summary_hi = local.summary_en, local.summary_hi

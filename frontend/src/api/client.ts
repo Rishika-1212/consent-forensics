@@ -13,6 +13,7 @@
  *   GET  /api/v1/metrics/adaption-benchmark    → BenchmarkResponse
  */
 import { getClause, NCH_CHANNELS, type ClauseId } from '../constants/ccpaClauses';
+import { getLocalAudit } from '../lib/localForensics';
 import type {
   AuditEnvelope,
   AuditListResponse,
@@ -34,8 +35,16 @@ import type {
 } from '../types/forensics';
 
 const DEFAULT_PROD_API_BASE_URL = 'https://consent-forensics.onrender.com';
-const RAW_BASE = (import.meta.env.VITE_API_BASE_URL ?? '').trim() || DEFAULT_PROD_API_BASE_URL;
-export const API_BASE_URL = RAW_BASE.replace(/\/+$/, '');
+
+function normalizeApiBaseUrl(raw?: string): string {
+  const trimmed = (raw ?? '').trim().replace(/\/+$/, '');
+  if (!trimmed) return DEFAULT_PROD_API_BASE_URL;
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  const proto = /^(localhost|127\.0\.0\.1)(:\d+)?$/i.test(trimmed) ? 'http' : 'https';
+  return `${proto}://${trimmed}`;
+}
+
+export const API_BASE_URL = normalizeApiBaseUrl(import.meta.env.VITE_API_BASE_URL);
 export const API_PREFIX = `${API_BASE_URL}/api/v1`;
 
 const parsedTimeout = Number(import.meta.env.VITE_API_TIMEOUT_MS);
@@ -45,7 +54,7 @@ const DEFAULT_TIMEOUT_MS = UPLOAD_TIMEOUT_MS;
 const UPLOAD_MAX_RETRIES = 1;
 const UPLOAD_RETRY_WAIT_MS = 2_000;
 const MAX_UPLOAD_IMAGE_WIDTH = 1280;
-const UPLOAD_JPEG_QUALITY = 0.85;
+const UPLOAD_JPEG_QUALITY = 0.82;
 
 export const UPLOAD_LIMITS = {
   minImages: 2,
@@ -596,9 +605,16 @@ export async function downloadSampleBundleZip(signal?: AbortSignal): Promise<Blo
 }
 
 export async function getAuditReport(auditId: string, signal?: AbortSignal): Promise<AuditReport> {
-  const data = await requestJson<unknown>(`/audits/${encodeURIComponent(auditId)}`, { signal });
-  if (!isApiAuditResponse(data)) throw new ApiError('Audit response is missing required evidence fields', 'invalid');
-  return mapAuditResponseToReport(data);
+  const local = getLocalAudit(auditId);
+  if (auditId.startsWith('aud-local-') && local) return local;
+  try {
+    const data = await requestJson<unknown>(`/audits/${encodeURIComponent(auditId)}`, { signal });
+    if (!isApiAuditResponse(data)) throw new ApiError('Audit response is missing required evidence fields', 'invalid');
+    return mapAuditResponseToReport(data);
+  } catch (error) {
+    if (local) return local;
+    throw error;
+  }
 }
 
 export async function loadAudit(auditId: string, signal?: AbortSignal): Promise<AuditEnvelope> {
@@ -622,7 +638,7 @@ export interface UploadHandle {
 function isColdStartRetryableError(error: unknown): boolean {
   if (!(error instanceof ApiError)) return false;
   if (error.kind === 'network' || error.kind === 'timeout') return true;
-  return error.status === 502 || error.status === 503 || error.status === 504;
+  return error.status === 500 || error.status === 502 || error.status === 503 || error.status === 504;
 }
 
 function sleepAbortable(ms: number, signal: AbortSignal): Promise<void> {

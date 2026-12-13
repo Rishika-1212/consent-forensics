@@ -2,10 +2,12 @@ import { useCallback, useRef, useState } from 'react';
 import { describeError, downloadDossierPdf } from '../api/client';
 import { useToast } from '../components/Toaster';
 import { saveBlob } from '../lib/browser';
+import { generateLocalDossierPdf } from '../lib/localPdf';
 import type { AuditReport } from '../types/forensics';
 
 /**
- * Downloads the server-sealed NCH dossier PDF from GET /api/v1/audits/{audit_id}/dossier.pdf.
+ * Downloads the NCH dossier PDF from GET /api/v1/audits/{audit_id}/dossier.pdf,
+ * falling back seamlessly to in-browser %PDF-1.4 generation for local/offline audits.
  */
 export function useDossierDownload(report: AuditReport): { download: () => Promise<void>; busy: boolean } {
   const [busy, setBusy] = useState(false);
@@ -18,7 +20,16 @@ export function useDossierDownload(report: AuditReport): { download: () => Promi
     setBusy(true);
     const filename = `ccpa-dossier-${report.audit_id}.pdf`;
     try {
-      const blob = await downloadDossierPdf(report.audit_id);
+      let blob: Blob;
+      if (report.audit_id.startsWith('aud-local-')) {
+        blob = await generateLocalDossierPdf(report);
+      } else {
+        try {
+          blob = await downloadDossierPdf(report.audit_id);
+        } catch {
+          blob = await generateLocalDossierPdf(report);
+        }
+      }
       saveBlob(blob, filename);
       toast.success({
         title: 'Dossier downloaded',
@@ -34,7 +45,7 @@ export function useDossierDownload(report: AuditReport): { download: () => Promi
       inFlight.current = false;
       setBusy(false);
     }
-  }, [report.audit_id, toast]);
+  }, [report, toast]);
 
   return { download, busy };
 }

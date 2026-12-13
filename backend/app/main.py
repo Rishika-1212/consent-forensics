@@ -228,12 +228,15 @@ def create_app() -> FastAPI:
         lifespan=lifespan,
     )
     app.add_middleware(GZipMiddleware, minimum_size=2048, compresslevel=5)
+    cors_regex = settings.cors_allow_origin_regex or r"https://([a-z0-9-]+\.)*vercel\.app"
+    if "localhost" not in cors_regex:
+        cors_regex = rf"(?:{cors_regex})|http://(?:localhost|127\.0\.0\.1)(?::\d+)?"
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_allow_origins,
-        allow_origin_regex=settings.cors_allow_origin_regex or None,
+        allow_origin_regex=cors_regex,
         allow_credentials=False,
-        allow_methods=["GET", "POST", "OPTIONS"],
+        allow_methods=["*"],
         allow_headers=["*"],
         expose_headers=["X-Request-ID", "Content-Disposition", "X-Content-SHA256", "ETag"],
         max_age=600,

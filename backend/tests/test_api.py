@@ -291,6 +291,17 @@ def test_analyze_rejects_identical_screenshots_with_400(client: TestClient) -> N
     assert r.json()["error"]["code"] == "IDENTICAL_SCREENSHOTS"
 
 
+def test_analyze_falls_back_gracefully_when_adaption_returns_502(client: TestClient) -> None:
+    uploads, truth = _preset_uploads("qc-497")
+    _install_fake(client, FakeGenai(truth))
+    client.app.state.adaption_transport = httpx.MockTransport(lambda req: httpx.Response(502, text="bad gateway"))
+    r = client.post("/api/analyze", files=uploads, headers={"Origin": "https://consent-forensics.vercel.app"})
+    assert r.status_code == 201
+    body = r.json()
+    assert body["engines"]["classifier"].endswith("(fallback)")
+    assert len(body["violations"]) >= 1
+
+
 def test_analyze_rejects_oversized_image(client: TestClient) -> None:
     uploads, truth = _preset_uploads("qc-497")
     _install_fake(client, FakeGenai(truth))
