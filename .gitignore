@@ -1,0 +1,28 @@
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+*.egg-info/
+dist/
+build/
+
+# Node / Frontend
+node_modules/
+
+# Environment & local secrets (keep *.example tracked)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*service-account*.json
+data/adaption_manifest.json
+data/train_adaption.jsonl
+data/train_chat.jsonl
+data/benchmark_report.json
+
+# OS / IDE
+.DS_Store
+Thumbs.db

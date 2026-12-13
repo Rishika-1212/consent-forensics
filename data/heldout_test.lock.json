@@ -1,0 +1,35 @@
+{
+  "file": "heldout_test.jsonl",
+  "sha256": "c75340411b62fae2e040b4287694d15b2b6495b040b954447c4734261dd7a442",
+  "n": 11,
+  "flow_ids": [
+    "CF-C-08",
+    "CF-C-09",
+    "CF-C-13",
+    "CF-V1-02",
+    "CF-V2-06",
+    "CF-V3-03",
+    "CF-V4-02",
+    "CF-V5-05",
+    "CF-V6-05",
+    "CF-V7-05",
+    "CF-V8-04"
+  ],
+  "label_distribution": {
+    "0": 3,
+    "1": 1,
+    "2": 1,
+    "3": 1,
+    "4": 1,
+    "5": 1,
+    "6": 1,
+    "7": 1,
+    "8": 1
+  },
+  "train_file": "train.jsonl",
+  "train_sha256": "e6be9560a0b6a674616cdb1575a1d003ee71d9fba615e1d94f1adff609c883ed",
+  "n_train": 45,
+  "seed": 42,
+  "test_fraction": 0.2,
+  "generator_version": "1.0.0"
+}

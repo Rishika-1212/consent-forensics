@@ -1,0 +1,49 @@
+# Render Blueprint for the Consent-Forensics API.
+# Paths are relative to the repository root. Set Blueprint file path to backend/render.yaml in Render.
+
+services:
+  - type: web
+    name: consent-forensics-api
+    runtime: docker
+    plan: starter
+    region: singapore
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    autoDeploy: true
+    numInstances: 1
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: LOG_LEVEL
+        value: INFO
+      - key: PUBLIC_API_BASE_URL
+        sync: false
+      - key: ALLOWED_ORIGINS
+        sync: false
+      - key: CORS_ALLOW_ORIGIN_REGEX
+        value: https://([a-z0-9-]+\.)*vercel\.app
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: SUPABASE_STORAGE_BUCKET
+        value: forensic-evidence
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-2.5-flash
+      - key: ADAPTION_BASE_URL
+        value: https://api.prod.adaptionlabs.ai/api/v1
+      - key: ADAPTION_API_KEY
+        sync: false
+      - key: ADAPTION_MODEL_ID
+        sync: false
+      - key: BASE_LLM_MODEL_ID
+        sync: false
+      - key: VLM_MAX_CONCURRENCY
+        value: "4"
+      - key: MAX_CONCURRENT_ANALYSES
+        value: "2"
+      - key: SEED_PRESETS_ON_STARTUP
+        value: "true"

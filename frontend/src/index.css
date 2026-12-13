@@ -1,0 +1,119 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    color-scheme: light;
+  }
+
+  html,
+  body,
+  #root {
+    min-height: 100%;
+  }
+
+  body {
+    @apply bg-paper font-sans text-ink;
+    font-feature-settings: 'cv11', 'ss01';
+    text-rendering: optimizeLegibility;
+  }
+
+  ::selection {
+    background: rgba(0, 128, 128, 0.18);
+  }
+
+  :focus-visible {
+    outline: 2px solid #008080;
+    outline-offset: 2px;
+  }
+
+  [lang='hi'] {
+    @apply font-hindi;
+    line-height: 1.75;
+  }
+}
+
+@layer components {
+  .panel {
+    @apply rounded-xl border border-hairline bg-white shadow-card;
+  }
+
+  .panel-header {
+    @apply flex items-center justify-between gap-3 border-b border-hairline px-5 py-3.5;
+  }
+
+  .panel-title {
+    @apply text-[13px] font-semibold uppercase tracking-[0.08em] text-ink;
+  }
+
+  .eyebrow {
+    @apply font-mono text-[10.5px] font-medium uppercase tracking-[0.12em] text-ink-faint;
+  }
+
+  .pill {
+    @apply inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-[11.5px] font-medium;
+  }
+
+  .pill-neutral {
+    @apply border-hairline bg-paper text-ink-muted;
+  }
+
+  .pill-teal {
+    @apply border-teal-line bg-teal-tint text-teal-hover;
+  }
+
+  .pill-gold {
+    @apply border-gold-line bg-gold-tint text-gold;
+  }
+
+  .pill-cherry {
+    @apply border-cherry-line bg-cherry-tint text-cherry-deep;
+  }
+
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-60;
+  }
+
+  .btn-primary {
+    @apply btn bg-teal text-white hover:bg-teal-hover;
+  }
+
+  .btn-outline {
+    @apply btn border border-hairline-strong bg-white text-ink hover:border-ink-faint hover:bg-paper;
+  }
+
+  .btn-outline-teal {
+    @apply btn border border-teal bg-white text-teal hover:bg-teal-tint;
+  }
+
+  .btn-ghost-dark {
+    @apply btn border border-white/15 bg-white/5 text-white hover:bg-white/10;
+  }
+
+  .mono-hash {
+    @apply break-all font-mono text-[11.5px] leading-relaxed text-ink-soft;
+  }
+
+  .skeleton {
+    @apply rounded-md;
+    background: linear-gradient(90deg, #efede6 0px, #f7f6f1 120px, #efede6 240px);
+    background-size: 800px 100%;
+    animation: shimmer 1.4s linear infinite;
+  }
+
+  .scrollbar-thin {
+    scrollbar-width: thin;
+    scrollbar-color: #cfccc1 transparent;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+}
