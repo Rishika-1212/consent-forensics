@@ -9,7 +9,7 @@
 
 Forensic audit workbench for detecting multi-step Indian dark patterns, computing Choice Asymmetry Index (CAI) and rupee price drift, and generating National Consumer Helpline (NCH) complaint PDF dossiers grounded in CCPA Dark Patterns Guidelines (2023) and DPDP Act (2023) Section 6(4).
 
-**Team:** `BiryaniPaglus` · **Solo Builder:** Rishika Lawankar · **Live Demo:** [https://consent-forensics.vercel.app](https://consent-forensics.vercel.app)
+**Team:** `BiryaniPaglus`  · **Live Demo:** [https://consent-forensics.vercel.app](https://consent-forensics.vercel.app)
 
 ---
 
