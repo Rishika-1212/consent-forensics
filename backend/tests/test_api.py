@@ -280,6 +280,17 @@ def test_analyze_requires_two_images(client: TestClient) -> None:
     assert r.status_code == 422 and r.json()["error"]["code"] == "TOO_FEW_FILES"
 
 
+def test_analyze_rejects_identical_screenshots_with_400(client: TestClient) -> None:
+    uploads, truth = _preset_uploads("qc-497")
+    _install_fake(client, FakeGenai(truth))
+    dup_a = uploads[0]
+    dup_b = ("files", ("copy-01.png", dup_a[1][1], "image/png"))
+    r = client.post("/api/v1/audits/analyze", files=[dup_a, dup_b])
+    assert r.status_code == 400
+    assert r.json()["detail"] == "Uploaded screenshots are identical. Please upload 2 to 6 different steps of a flow."
+    assert r.json()["error"]["code"] == "IDENTICAL_SCREENSHOTS"
+
+
 def test_analyze_rejects_oversized_image(client: TestClient) -> None:
     uploads, truth = _preset_uploads("qc-497")
     _install_fake(client, FakeGenai(truth))

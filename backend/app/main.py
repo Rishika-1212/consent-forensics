@@ -123,7 +123,10 @@ class AppError(Exception):
 
 def error_response(status_code: int, code: str, message: str, details: Any = None, headers: dict[str, str] | None = None) -> JSONResponse:
     rid = request_id_ctx.get()
-    body = {"error": {"code": code, "message": message, "request_id": rid, "details": jsonable_encoder(details)}}
+    body = {
+        "detail": message,
+        "error": {"code": code, "message": message, "request_id": rid, "details": jsonable_encoder(details)},
+    }
     merged = {"X-Request-ID": rid} if rid else {}
     merged.update(headers or {})
     return JSONResponse(status_code=status_code, content=body, headers=merged)

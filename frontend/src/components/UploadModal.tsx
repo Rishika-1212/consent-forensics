@@ -68,6 +68,9 @@ function readyToSubmit(files: File[]): boolean {
   return files.length >= UPLOAD_LIMITS.minImages && files.length <= UPLOAD_LIMITS.maxImages && files.every(isImage);
 }
 
+const DUPLICATE_NOTICE =
+  'Duplicate screenshot skipped — upload 2 to 6 distinct steps of a checkout or cancellation flow.';
+
 const STAGES: { id: Phase; label: string }[] = [
   { id: 'hashing', label: 'Local SHA-256 hashing' },
   { id: 'uploading', label: 'Upload to analysis server' },
@@ -104,27 +107,53 @@ export function UploadPanel({ variant, onDone }: { variant: 'inline' | 'modal'; 
   const busy = phase === 'hashing' || phase === 'uploading' || phase === 'processing';
 
   const addFiles = useCallback(
-    (incoming: File[]) => {
+    async (incoming: File[]) => {
       if (busy || incoming.length === 0) return;
-      const problem = validate(
-        queueRef.current.map((q) => q.file),
-        incoming,
-      );
-      if (problem) {
-        setError(problem);
-        return;
+      const existingHashes = new Set<string>();
+      for (const item of queueRef.current) {
+        existingHashes.add(item.sha256 ?? (await sha256File(item.file)));
       }
-      setError(null);
-      setPhase('idle');
-      setQueue((current) => [
-        ...current,
-        ...incoming.map((file) => ({
+
+      const accepted: QueuedFile[] = [];
+      let skippedDuplicates = 0;
+
+      for (const file of incoming) {
+        if (!isImage(file) && !isVideo(file)) {
+          setError(`“${file.name}” is not a PNG, JPG, WebP or MP4 file.`);
+          return;
+        }
+        const hash = await sha256File(file);
+        if (isImage(file)) {
+          if (existingHashes.has(hash)) {
+            skippedDuplicates += 1;
+            continue;
+          }
+          existingHashes.add(hash);
+        }
+
+        const combined = [...queueRef.current.map((q) => q.file), ...accepted.map((a) => a.file)];
+        const problem = validate(combined, [file]);
+        if (problem) {
+          if (accepted.length > 0) {
+            setQueue((current) => [...current, ...accepted]);
+          }
+          setError(problem);
+          return;
+        }
+
+        accepted.push({
           id: `f${++fileCounter}`,
           file,
           previewUrl: isImage(file) ? URL.createObjectURL(file) : null,
-          sha256: null,
-        })),
-      ]);
+          sha256: hash,
+        });
+      }
+
+      if (accepted.length > 0) {
+        setPhase('idle');
+        setQueue((current) => [...current, ...accepted]);
+      }
+      setError(skippedDuplicates > 0 ? DUPLICATE_NOTICE : null);
     },
     [busy],
   );
@@ -158,7 +187,7 @@ export function UploadPanel({ variant, onDone }: { variant: 'inline' | 'modal'; 
   const onDrop = (event: DragEvent<HTMLDivElement>) => {
     event.preventDefault();
     setDragActive(false);
-    addFiles(Array.from(event.dataTransfer.files));
+    void addFiles(Array.from(event.dataTransfer.files));
   };
 
   const downloadPack = async () => {
@@ -206,9 +235,11 @@ export function UploadPanel({ variant, onDone }: { variant: 'inline' | 'modal'; 
       setStage('Computing SHA-256 digests on this device…');
       const hashes: LocalFileHash[] = [];
       for (const item of queue) {
-        const sha256 = await sha256File(item.file);
+        const sha256 = item.sha256 ?? (await sha256File(item.file));
         hashes.push({ filename: item.file.name, sha256, size_bytes: item.file.size });
-        setQueue((current) => current.map((q) => (q.id === item.id ? { ...q, sha256 } : q)));
+        if (!item.sha256) {
+          setQueue((current) => current.map((q) => (q.id === item.id ? { ...q, sha256 } : q)));
+        }
       }
 
       setPhase('uploading');
@@ -280,7 +311,7 @@ export function UploadPanel({ variant, onDone }: { variant: 'inline' | 'modal'; 
           accept={ACCEPT}
           className="sr-only"
           onChange={(e) => {
-            addFiles(Array.from(e.target.files ?? []));
+            void addFiles(Array.from(e.target.files ?? []));
             e.target.value = '';
           }}
         />

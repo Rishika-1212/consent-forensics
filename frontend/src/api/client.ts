@@ -33,14 +33,15 @@ import type {
   Violation,
 } from '../types/forensics';
 
-const RAW_BASE = (import.meta.env.VITE_API_BASE_URL ?? '').trim();
+const DEFAULT_PROD_API_BASE_URL = 'https://consent-forensics.onrender.com';
+const RAW_BASE = (import.meta.env.VITE_API_BASE_URL ?? '').trim() || DEFAULT_PROD_API_BASE_URL;
 export const API_BASE_URL = RAW_BASE.replace(/\/+$/, '');
 export const API_PREFIX = `${API_BASE_URL}/api/v1`;
 
 const parsedTimeout = Number(import.meta.env.VITE_API_TIMEOUT_MS);
-const DEFAULT_TIMEOUT_MS = Number.isFinite(parsedTimeout) && parsedTimeout > 0 ? parsedTimeout : 90_000;
 export const UPLOAD_TIMEOUT_MS =
   Number.isFinite(parsedTimeout) && parsedTimeout >= 90_000 ? parsedTimeout : 90_000;
+const DEFAULT_TIMEOUT_MS = UPLOAD_TIMEOUT_MS;
 const UPLOAD_MAX_RETRIES = 2;
 const UPLOAD_RETRY_WAIT_MS = 3_000;
 
@@ -547,7 +548,7 @@ export async function getHealth(signal?: AbortSignal): Promise<HealthResponse> {
  */
 export async function warmBackend(): Promise<void> {
   try {
-    await fetch(`${API_PREFIX}/health`, { method: 'GET', cache: 'no-store', keepalive: true });
+    await fetch(`${API_BASE_URL}/api/health`, { method: 'GET', cache: 'no-store', keepalive: true });
   } catch {
     /* silent background wake-up */
   }

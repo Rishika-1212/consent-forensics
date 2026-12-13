@@ -220,19 +220,44 @@ async def ingest_uploads(files: Sequence[UploadFile], settings: Settings) -> Ing
 
 
 def _ingest_images(blobs: list[tuple[str, bytes, MediaKind]], settings: Settings) -> list[IngestedFrame]:
-    frames = []
+    import cv2
+
+    raw_frames: list[IngestedFrame] = []
     for index, (name, data, _) in enumerate(blobs):
         try:
             with warnings.catch_warnings():
                 warnings.simplefilter("error", Image.DecompressionBombWarning)
                 with Image.open(io.BytesIO(data)) as im:
                     im.load()
-                    frames.append(make_frame(index, name, hashlib.sha256(data).hexdigest(), im, settings.frame_max_edge_px))
+                    raw_frames.append(make_frame(index, name, hashlib.sha256(data).hexdigest(), im, settings.frame_max_edge_px))
         except (Image.DecompressionBombError, Image.DecompressionBombWarning) as exc:
             raise IngestionError(413, "IMAGE_TOO_LARGE", f"{name} has too many pixels to process safely.") from exc
         except (OSError, SyntaxError, ValueError) as exc:
             raise IngestionError(422, "CORRUPT_IMAGE", f"{name} could not be decoded: {exc}") from exc
-    return frames
+
+    kept: list[IngestedFrame] = []
+    seen_sha: set[str] = set()
+    kept_thumbs: list[np.ndarray] = []
+    for frame in raw_frames:
+        if frame.sha256 in seen_sha:
+            continue
+        gray = cv2.cvtColor(frame.rgb, cv2.COLOR_RGB2GRAY)
+        scale = 360.0 / max(1, gray.shape[1])
+        thumb = cv2.resize(gray, (360, max(1, round(gray.shape[0] * scale))), interpolation=cv2.INTER_AREA)
+        if any(prev.shape == thumb.shape and ssim(prev, thumb) > settings.ssim_dedupe_threshold for prev in kept_thumbs):
+            continue
+        seen_sha.add(frame.sha256)
+        kept_thumbs.append(thumb)
+        frame.index = len(kept)
+        kept.append(frame)
+
+    if len(kept) < settings.min_images:
+        raise IngestionError(
+            400,
+            "IDENTICAL_SCREENSHOTS",
+            "Uploaded screenshots are identical. Please upload 2 to 6 different steps of a flow.",
+        )
+    return kept
 
 
 # ----------------------------------------------------------------------------- video
