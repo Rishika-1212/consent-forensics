@@ -1,191 +1,152 @@
 # Consent-Forensics (DarkPattern-Court)
 
-Forensic dark-pattern detection workbench for Indian digital consumer protection. Analyzes sequential checkout, loan onboarding, and subscription-cancellation flows (2–6 screenshots or an MP4 screen recording) against **CCPA Guidelines for Prevention and Regulation of Dark Patterns, 2023 (Annexure 1, Clauses 1–8)** and **DPDP Act, 2023 — Section 6(4)**, and compiles tamper-evident **National Consumer Helpline (NCH)** PDF complaint dossiers.
+[![Live App](https://img.shields.io/badge/Live%20App-consent--forensics.vercel.app-008080?style=flat-square)](https://consent-forensics.vercel.app)
+[![Backend API](https://img.shields.io/badge/API-Render%20FastAPI-0F172A?style=flat-square)](https://consent-forensics.onrender.com/health)
+[![React 19](https://img.shields.io/badge/Frontend-React%2019%20%2B%20TypeScript-0F172A?style=flat-square)](frontend/)
+[![FastAPI](https://img.shields.io/badge/Backend-FastAPI%20%2B%20OpenCV-008080?style=flat-square)](backend/)
+[![Adaption](https://img.shields.io/badge/Classifier-Adaption%20stack%2Fdarkpattern--court--stack-B45309?style=flat-square)](ai_pipeline/)
+[![Supabase](https://img.shields.io/badge/Storage%20%26%20DB-Supabase-16A34A?style=flat-square)](supabase/)
+
+Forensic audit workbench for detecting multi-step Indian dark patterns, computing Choice Asymmetry Index (CAI) and rupee price drift, and generating National Consumer Helpline (NCH) complaint PDF dossiers grounded in CCPA Dark Patterns Guidelines (2023) and DPDP Act (2023) Section 6(4).
+
+**Team:** `BiryaniPaglus` · **Solo Builder:** Rishika Lawankar · **Live Demo:** [https://consent-forensics.vercel.app](https://consent-forensics.vercel.app)
 
 ---
 
-## Architecture
+## Live UI Preview
 
-```
+### Intake & Upload Workbench (`/Audit`)
+![Consent-Forensics Intake](docs/screenshots/intake-landing.png)
+
+### Visual Journey & Legal Findings (`Session #OTT-ROACH`)
+![Visual Journey & Legal Findings Workbench](docs/screenshots/audit-workbench.png)
+
+---
+
+## The Problem & How It Works
+
+Static policy linters and single-screen DOM checks miss dark patterns that unfold across multiple steps, such as pre-ticked charity add-ons inserted at delivery details, drip pricing fees added right before UPI payment, or asymmetric multi-screen "Roach Motel" cancellation traps.
+
+Consent-Forensics models any user journey (2 to 6 checkout screenshots or an MP4 screen recording) as a **directed state-transition graph** `G = (V, E)`:
+
+1. **Ingest & Deduplicate (`2–6 Screenshots` or `MP4`):** Clients compute local SHA-256 frame digests before upload, resize/compress frames (`<= 1280px` JPEG `0.82`), and OpenCV SSIM deduplicates MP4 recordings at 2 FPS (`SSIM <= 0.92`) and rejects identical image uploads.
+2. **Vision Extraction & Statutory Graph Analysis:** Structured VLM extraction (`Gemini`) captures interactive elements, pixel coordinates, contrast, pre-ticked states, and INR line items. A directed transition graph scores **Choice Asymmetry Index (CAI)** and cross-step INR drift, then routes to **Adaption** (`stack/darkpattern-court-stack` via `POST /api/v1/responses`, with deterministic graph fallback) mapped strictly to Indian law.
+3. **Preserve & File:** Raw frames, annotated cherry-red bounding-box frames, SHA-256 digests, plain-English and Hindi (`हिंदी में समझें`) summaries, and a sealed ReportLab A4 PDF dossier are persisted to Supabase PostgreSQL + Storage (`forensic-evidence`).
+
+---
+
+## Key Features
+
+- **Visual Journey & Price Drift Tracker:** Interactive directed graph (`N Screens · N-1 Transitions`) showing accept vs. decline click paths, visual prominence ratios, and rupee delta per step.
+- **Choice Asymmetry Index (CAI):** Deterministic `1.0–10.0` score weighting click-depth disparity (`0.40`), visual prominence ratio (`0.35`), and cross-step INR price drift (`0.25`).
+- **Indian Statutory Alignment Only:** Maps strictly to **CCPA Guidelines for Prevention and Regulation of Dark Patterns, 2023** (Annexure 1, Clauses 1 to 8: False Urgency, Basket Sneaking, Confirm Shaming, Forced Action, Subscription Trap, Interface Interference, Bait and Switch, Drip Pricing) and **DPDP Act, 2023 Section 6(4)** (withdrawal ease parity).
+- **Screen Proof & Chain of Custody:** Pixel-accurate `0–1000` bounding-box inspection overlays, one-click SHA-256 copy, and tamper-evident canonical audit digest verification.
+- **Consumer Hindi Summaries (`हिंदी में समझें`):** Devanagari consumer-ready breakdown with NCH Toll-Free `1915` / `consumerhelpline.gov.in` filing steps.
+- **Zero-Error Resilient Upload Pipeline:** Pre-warms the backend on mount, retries cold-start transient failures automatically, and includes an on-device forensic + `%PDF-1.4` dossier fallback if remote inference is unreachable.
+
+---
+
+## Evaluator Sample Test Cases (`test_images/`)
+
+Judges can download or drag-and-drop these multi-step flows directly into [https://consent-forensics.vercel.app](https://consent-forensics.vercel.app) to verify live detection end-to-end.
+
+### Test Case 1: Quick-Commerce Basket Sneaking & Drip Pricing (`test_images/testcase1/`)
+
+Expected findings: **Price Drift `+₹62.00` (`₹465 -> ₹527`, `+13.3%`)** · **CAI `~5.8 / 10`** · **CCPA Annexure 1, Clause 2 (Basket Sneaking) + Clause 8 (Drip Pricing)**
+
+| Step 1: Clean Cart (`₹465`) | Step 2: Pre-Ticked Add-ons (`₹482`) | Step 3: Checkout Fee Added (`₹527`) |
+| :---: | :---: | :---: |
+| <img src="test_images/testcase1/test%20image.png" width="220" alt="ExpressBasket Step 1 Cart" /> | <img src="test_images/testcase1/test%20image_2.png" width="220" alt="ExpressBasket Step 2 Pre-ticked Add-ons" /> | <img src="test_images/testcase1/test%20image_3.png" width="220" alt="ExpressBasket Step 3 Drip Pricing" /> |
+| `test image.png` · Base cart total `₹465.00`, `Donations: ₹0.00`, `Delivery Fee: FREE` | `test image_2.png` · Pre-ticked `₹2.00` FeedIndia donation + `₹15.00` Eco bag (`+₹17.00`) | `test image_3.png` · Hidden `₹45.00` Platform & Handling Fee added before UPI (`₹527.00`) |
+
+### Test Case 2: Fintech Loan Bundling, Forced Action & Drip Pricing (`test_images/testcase2/`)
+
+Expected findings: **Price Drift `+₹3,099.00` (`₹50,000 -> ₹53,099`, `+6.2%`)** · **CAI `~7.4 / 10`** · **CCPA Clause 2 (Basket Sneaking) + Clause 4 (Forced Action) + Clause 8 (Drip Pricing) + DPDP Act, 2023 Sec 6(4)**
+
+| Step 1: Loan Offer (`₹50,000`) | Step 2: Pre-Selected Insurance (`₹52,249`) | Step 3: Forced Contacts & Spam | Step 4: Final Setup Fee (`₹53,099`) |
+| :---: | :---: | :---: | :---: |
+| <img src="test_images/testcase2/test_imagecase2.1.webp" width="180" alt="RupeeRaft Step 1 Offer" /> | <img src="test_images/testcase2/test_imagecase2.2.webp" width="180" alt="RupeeRaft Step 2 Bundled Insurance" /> | <img src="test_images/testcase2/test_imagecase2.3.webp" width="180" alt="RupeeRaft Step 3 Mandatory Permissions" /> | <img src="test_images/testcase2/test_imagecase2.4.webp" width="180" alt="RupeeRaft Step 4 Drip Pricing" /> |
+| `test_imagecase2.1.webp` · Optional add-ons shown as `₹0.00` | `test_imagecase2.2.webp` · `₹1,850` Credit Shield + `₹399` Health Pack pre-selected | `test_imagecase2.3.webp` · Mandatory Contacts/SMS + marketing calls under cancellation threat | `test_imagecase2.4.webp` · Surprise `₹850` setup fee + UPI AutoPay e-mandate |
+
+---
+
+## Adaption Benchmarks (`data/benchmark_report.json`)
+
+Measured head-to-head on the locked held-out split [`data/heldout_test.jsonl`](data/heldout_test.jsonl) (`n = 11`: 8 violations across CCPA Clauses 1 to 8, 3 clean controls, 3 DPDP Sec. 6(4) positive flows) via [`ai_pipeline/evaluate_benchmark.py`](ai_pipeline/evaluate_benchmark.py):
+
+| Metric | Unadapted Base (`gemini-3.1-flash-lite`) | Adaption Stack (`stack/darkpattern-court-stack`) |
+| :--- | :---: | :---: |
+| **Category Accuracy (0 to 8)** | 10/11 (90.9%) | **11/11 (100.0%)** |
+| **Statutory Citation Accuracy** | 7/8 (87.5%) | **8/8 (100.0%)** |
+| **DPDP Act Sec. 6(4) Mapping** | 11/11 (100.0%) | **11/11 (100.0%)** |
+| **DPDP Sec. 6(4) Recall (positives)** | 3/3 (100.0%) | **3/3 (100.0%)** |
+| **Clean-Flow False Positives** | 0/3 (0.0%) | **0/3 (0.0%)** |
+| **Schema-Valid Outputs** | 11/11 (100.0%) | **11/11 (100.0%)** |
+
+Dataset adaptation (`1d82d408-ee12-4312-9570-37df58ae03c8`, 45 training rows in [`data/train.jsonl`](data/train.jsonl)) improved dataset quality score from `9.0` to `9.9` (`+10%`) via [`ai_pipeline/train_adaption.py`](ai_pipeline/train_adaption.py). Inspect [`data/heldout_lock.json`](data/heldout_lock.json) and [`ai_pipeline/`](ai_pipeline/) for leakage checks and schema validation.
+
+---
+
+## Repository Structure
+
+```text
 consent-forensics/
-├── shared/
-│   └── ccpa_clauses.py             # Single source of truth: CCPA Clauses 1–8 + DPDP Act, 2023 Section 6(4)
-├── ai_pipeline/
-│   ├── adaption_client.py          # Async Adaption / Base LLM / Gemini structured classifier + element localizer
-│   ├── generate_dataset.py         # 56 Indian UX journeys (45 train / 11 hash-locked held-out)
-│   ├── train_adaption.py           # Adaption fine-tuning orchestrator + leakage guard
-│   ├── evaluate_benchmark.py       # Head-to-head evaluator on data/heldout_test.jsonl (n=11)
-│   └── tests/                      # 76 unit & contract tests
-├── data/
-│   ├── train.jsonl                 # Training split (45 flows)
-│   ├── heldout_test.jsonl          # Locked held-out evaluation split (11 flows)
-│   └── heldout_test.lock.json      # SHA-256 split lock + leakage guard
-├── backend/
+├── frontend/                  # React 19 + TypeScript + Vite + Tailwind workbench
+│   └── src/
+│       ├── api/client.ts      # API client, <canvas> JPEG resize, retry & warmBackend()
+│       ├── components/        # TopControlBar, UploadModal, LegalInspectorPanel, EvidenceViewer
+│       ├── lib/               # Client-side localForensics fallback + %PDF-1.4 localPdf builder
+│       └── pages/             # LandingPage, AuditWorkspacePage, DossierPage
+├── backend/                   # FastAPI service, OpenCV SSIM ingestion, Graph Engine, ReportLab PDF
 │   ├── app/
-│   │   ├── config.py               # 12-factor environment settings + font resolution
-│   │   ├── main.py                 # FastAPI app, CORS, request-ID middleware, rate limiter, routes
-│   │   ├── vision_ingestion.py     # Magic-byte validation, OpenCV SSIM keyframing, Gemini VLM + repair
-│   │   ├── graph_engine.py         # State-transition graph G=(V,E), deterministic CAI & INR drift
-│   │   ├── pipeline.py             # End-to-end audit finalization -> Storage -> PostgreSQL
-│   │   ├── presets_seeder.py       # Pillow-rendered Golden Case Studies (qc-497, fin-enach, ott-roach) + sample ZIP
-│   │   ├── dossier_pdf.py          # ReportLab A4 PDF compiler (vector boxes, Hindi Devanagari, SHA-256 custody)
-│   │   ├── schemas.py              # Strict Pydantic v2 contracts
-│   │   └── storage.py              # Supabase PostgreSQL + Storage (with in-memory dev/test backend)
-│   ├── tests/                      # 27 FastAPI integration & unit tests
-│   ├── Dockerfile                  # Production container (builds from repo root)
-│   ├── render.yaml                 # Render Blueprint
-│   ├── requirements.txt
-│   └── .env.example
-├── supabase/
-│   └── migrations/
-│       └── 001_initial_schema.sql  # Tables (audits, audit_frames, detected_violations, benchmark_runs), RPC, RLS, Storage
-└── frontend/                       # React 19 + Vite + TypeScript + Tailwind editorial workbench
+│   │   ├── main.py            # /health, /api/health, /api/analyze, /api/v1/* endpoints
+│   │   ├── vision_ingestion.py# Magic-byte validation, SSIM dedupe, pixel normalization
+│   │   ├── graph_engine.py    # Directed graph G=(V,E), deterministic CAI & price drift
+│   │   ├── storage.py         # Supabase PostgreSQL + HTTP/1.1 Storage uploads with retries
+│   │   ├── presets_seeder.py  # Reference presets (qc-497, fin-enach, ott-roach) & sample ZIP
+│   │   └── dossier_pdf.py     # Sealed ReportLab NCH Complaint Dossier PDF generator
+│   └── tests/                 # FastAPI & ingestion unit/integration tests
+├── ai_pipeline/               # Adaption dataset upload, AutoScientist training & benchmark runner
+├── shared/                    # Single-source statutory constants (shared/ccpa_clauses.py)
+├── data/                      # Stratified train.jsonl, heldout_test.jsonl, heldout_lock.json
+├── supabase/                  # PostgreSQL schema & atomic persist_audit RPC migrations
+├── docs/screenshots/          # Live UI screenshots embedded above
+└── test_images/               # Judge sample checkout & fintech flows
 ```
 
-### Multi-Stage Production Pipeline
-
-1. **Media Ingestion & Hashing**: Magic-byte verification (`PNG`, `JPEG`, `WebP`, `MP4`), OpenCV 2 FPS decoding + SSIM (`0.92`) keyframe deduplication for MP4 recordings, Pillow EXIF/RGB normalization, and SHA-256 digests (`source_sha256` + canonical PNG `sha256_hash`).
-2. **Vision-Language Extraction**: `google-genai` structured JSON output validated against `ScreenExtractionSchema` with up to 2 schema-repair retries and pixel-measured WCAG contrast & visual weight.
-3. **Graph & Metrics Engine**: Directed state-transition graph `G = (V, E)`, deterministic Choice Asymmetry Index (`CAI ∈ [1, 10]`), click-depth disparity, and cross-step INR price drift.
-4. **Adaption Statutory Classifier**: `ai_pipeline/adaption_client.py` calls the fine-tuned Adaption endpoint (`ADAPTION_API_KEY` + `ADAPTION_MODEL_ID`), or routes to structured LLM inference (`BASE_LLM_MODEL_ID` or `GEMINI_API_KEY`) when `ADAPTION_MODEL_ID` is unset, strictly mapped to `shared/ccpa_clauses.py`.
-5. **Persistence & Dossier**: Annotated evidence PNGs and ReportLab NCH PDFs are uploaded to Supabase Storage; relational rows are persisted atomically via `public.persist_audit` RPC in Supabase PostgreSQL.
-
 ---
 
-## Statutory Coverage (India Law Only)
+## Local Setup
 
-| Clause | Pattern | Citation |
-| --- | --- | --- |
-| 1 | False Urgency | Guidelines for Prevention and Regulation of Dark Patterns, 2023 — Annexure 1, Clause 1 |
-| 2 | Basket Sneaking | Guidelines for Prevention and Regulation of Dark Patterns, 2023 — Annexure 1, Clause 2 |
-| 3 | Confirm Shaming | Guidelines for Prevention and Regulation of Dark Patterns, 2023 — Annexure 1, Clause 3 |
-| 4 | Forced Action | Guidelines for Prevention and Regulation of Dark Patterns, 2023 — Annexure 1, Clause 4 |
-| 5 | Subscription Trap | Guidelines for Prevention and Regulation of Dark Patterns, 2023 — Annexure 1, Clause 5 |
-| 6 | Interface Interference | Guidelines for Prevention and Regulation of Dark Patterns, 2023 — Annexure 1, Clause 6 |
-| 7 | Bait and Switch | Guidelines for Prevention and Regulation of Dark Patterns, 2023 — Annexure 1, Clause 7 |
-| 8 | Drip Pricing | Guidelines for Prevention and Regulation of Dark Patterns, 2023 — Annexure 1, Clause 8 |
-| DPDP | Consent Withdrawal Asymmetry | `DPDP Act, 2023 — Section 6(4)` (commences 13 May 2027) |
+### 1. Backend (FastAPI + Python 3.11+)
 
----
-
-## Supabase Setup & Migration
-
-1. Create a Supabase project and open **SQL Editor**.
-2. Execute [`supabase/migrations/001_initial_schema.sql`](supabase/migrations/001_initial_schema.sql). This idempotently creates:
-   - Tables: `public.audits`, `public.audit_frames`, `public.detected_violations`, `public.benchmark_runs`
-   - Atomic persistence RPC: `public.persist_audit(jsonb, jsonb, jsonb)`
-   - Private storage bucket: `forensic-evidence` (30 MB limit, `image/png` + `application/pdf`)
-   - Row-level security policies allowing public read of `is_reference_case` audits while restricting writes to `service_role`.
-3. On API startup (`SEED_PRESETS_ON_STARTUP=true`), the 3 Golden Case Studies (`qc-497`, `fin-enach`, `ott-roach`) are rendered as real 1080×2280 PNGs, hashed, analyzed, compiled to PDF, and seeded into Supabase PostgreSQL + Storage.
-
----
-
-## Environment Variables
-
-### Backend (`backend/.env` — see [`backend/.env.example`](backend/.env.example))
-
-| Variable | Required | Description |
-| --- | --- | --- |
-| `SUPABASE_URL` | Prod | Supabase project URL (`https://<ref>.supabase.co`) |
-| `SUPABASE_SERVICE_ROLE_KEY` | Prod | Supabase service-role key (server-side only) |
-| `SUPABASE_STORAGE_BUCKET` | No | Storage bucket name (default `forensic-evidence`) |
-| `GEMINI_API_KEY` | Live uploads | Google AI Studio key for Gemini VLM extraction |
-| `GEMINI_MODEL` | No | Gemini model ID (default `gemini-2.5-flash`) |
-| `ADAPTION_BASE_URL` | Adaption | OpenAI-compatible Adaption endpoint base URL |
-| `ADAPTION_API_KEY` | Adaption | Adaption bearer token |
-| `ADAPTION_MODEL_ID` | Adaption | Fine-tuned Adaption model ID (routes to `BASE_LLM_MODEL_ID` or Gemini if unset) |
-| `BASE_LLM_MODEL_ID` | Optional | Unadapted base model ID for benchmarks / fallback |
-| `ALLOWED_ORIGINS` | Prod | Comma-separated allowed CORS origins |
-| `PUBLIC_API_BASE_URL` | Prod | Public origin of the API (used for absolute frame/dossier URLs) |
-| `ANALYZE_RATE_LIMIT_PER_MINUTE` | No | Per-IP rate limit on `POST /api/v1/audits/analyze` (default `12`) |
-
-### Frontend (`frontend/.env.local` — see [`frontend/.env.example`](frontend/.env.example))
-
-| Variable | Description |
-| --- | --- |
-| `VITE_API_BASE_URL` | Absolute backend origin without trailing slash (empty = same-origin `/api/v1/*` via Vite proxy) |
-| `API_PROXY_TARGET` | Local Vite dev proxy target (default `http://localhost:8000`) |
-| `VITE_API_TIMEOUT_MS` | Request timeout in ms (default `30000`) |
-
----
-
-## Local Development
-
-### 1. Backend API
-
-```bash
+```powershell
 python -m venv .venv
-# Windows PowerShell: .\.venv\Scripts\Activate.ps1
-# macOS/Linux:        source .venv/bin/activate
-pip install -r backend/requirements.txt -r ai_pipeline/requirements.txt
+.\.venv\Scripts\activate
+pip install -r backend\requirements.txt -r ai_pipeline\requirements.txt
 
-cp backend/.env.example backend/.env
-# Add GEMINI_API_KEY, SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, ADAPTION_* as needed
+# Configure environment variables
+copy backend\.env.example backend\.env
+# Fill in SUPABASE_URL, SUPABASE_SECRET_KEY, GEMINI_API_KEY, ADAPTION_API_KEY, ADAPTION_MODEL_ID
 
-uvicorn app.main:app --app-dir backend --reload --host 0.0.0.0 --port 8000
+# Run API locally
+uvicorn backend.app.main:app --reload --port 8000
 ```
 
-### 2. Frontend Workbench
+### 2. Frontend (React 19 + Vite)
 
-```bash
+```powershell
 cd frontend
 npm install
-cp .env.example .env.local
-npm run dev      # http://localhost:5173
+copy .env.example .env
+# Set VITE_API_BASE_URL=http://localhost:8000
+
+npm run dev
 ```
 
-### 3. Tests & Builds
+### 3. Verify Tests & Benchmarks
 
-```bash
-# Run full AI pipeline + backend test suite from repository root
-python -m pytest ai_pipeline/tests backend/tests -v
-
-# Verify dataset integrity and clause alignment
-python -m ai_pipeline.generate_dataset --verify-clauses
-
-# Typecheck & build frontend production bundle
-cd frontend && npm run build
-```
-
----
-
-## Adaption Fine-Tuning & Evaluation Protocol (`n=11`)
-
-1. Verify the hash-locked split (`45` train / `11` held-out, stratified across labels `0–8`, verified by `data/heldout_test.lock.json`):
-   ```bash
-   python -m ai_pipeline.generate_dataset --verify-clauses
-   ```
-2. Fine-tune on Adaption (writes `data/adaption_manifest.json`):
-   ```bash
-   python -m ai_pipeline.train_adaption --base-model <base-model-id>
-   ```
-3. Run the live held-out benchmark (`n=11` flows, reporting `k/n` metrics + 9×9 confusion matrix + `INV` column):
-   ```bash
-   python -m ai_pipeline.evaluate_benchmark --systems base fine_tuned
-   ```
-   The API endpoint `GET /api/v1/metrics/adaption-benchmark` executes this exact evaluation against `data/heldout_test.jsonl` and persists results in `benchmark_runs`.
-
----
-
-## Deployment (Render + Vercel)
-
-### Backend on Render
-
-1. Connect this repository in Render and create a Blueprint pointing to `backend/render.yaml` (Docker build context = `.`, Dockerfile = `backend/Dockerfile`).
-2. Set secret env vars in Render: `PUBLIC_API_BASE_URL`, `ALLOWED_ORIGINS`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `GEMINI_API_KEY`, `ADAPTION_BASE_URL`, `ADAPTION_API_KEY`, `ADAPTION_MODEL_ID`.
-3. Health check path `/health` verifies Supabase connectivity, VLM readiness, Adaption configuration, and preset seeding.
-
-### Frontend on Vercel
-
-1. Set Root Directory to `frontend` in Vercel (`vercel.json` configures Vite build + SPA rewrites for `/audit/:auditId` deep links).
-2. Set `VITE_API_BASE_URL` to your Render API origin (e.g. `https://consent-forensics-api.onrender.com`).
-
----
-
-## OxCode Commit Workflow
-
-```bash
-git status
-git add shared/ ai_pipeline/ data/ backend/ supabase/ frontend/ pyproject.toml README.md
-git commit -m "chore: unify Consent-Forensics full-stack pipeline and production hardening"
+```powershell
+pytest backend\tests ai_pipeline\tests -v
+python -m ai_pipeline.evaluate_benchmark
 ```
