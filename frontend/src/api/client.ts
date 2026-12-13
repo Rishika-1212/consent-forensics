@@ -42,8 +42,10 @@ const parsedTimeout = Number(import.meta.env.VITE_API_TIMEOUT_MS);
 export const UPLOAD_TIMEOUT_MS =
   Number.isFinite(parsedTimeout) && parsedTimeout >= 90_000 ? parsedTimeout : 90_000;
 const DEFAULT_TIMEOUT_MS = UPLOAD_TIMEOUT_MS;
-const UPLOAD_MAX_RETRIES = 2;
-const UPLOAD_RETRY_WAIT_MS = 3_000;
+const UPLOAD_MAX_RETRIES = 1;
+const UPLOAD_RETRY_WAIT_MS = 2_000;
+const MAX_UPLOAD_IMAGE_WIDTH = 1280;
+const UPLOAD_JPEG_QUALITY = 0.85;
 
 export const UPLOAD_LIMITS = {
   minImages: 2,
@@ -59,16 +61,18 @@ export type ApiErrorKind = 'network' | 'timeout' | 'http' | 'invalid' | 'aborted
 export class ApiError extends Error {
   readonly kind: ApiErrorKind;
   readonly status: number | null;
+  readonly hasServerDetail: boolean;
 
-  constructor(message: string, kind: ApiErrorKind, status: number | null = null) {
+  constructor(message: string, kind: ApiErrorKind, status: number | null = null, hasServerDetail = false) {
     super(message);
     this.name = 'ApiError';
     this.kind = kind;
     this.status = status;
+    this.hasServerDetail = hasServerDetail;
   }
 
   get isUnavailable(): boolean {
-    return this.kind === 'network' || this.kind === 'timeout' || (this.status !== null && this.status >= 500) || this.status === 404;
+    return this.kind === 'network' || this.kind === 'timeout';
   }
 }
 
@@ -125,7 +129,7 @@ async function request(path: string, options: RequestOptions = {}): Promise<Resp
       } catch {
         /* non-JSON error body */
       }
-      throw new ApiError(detail ?? httpMessage(response.status), 'http', response.status);
+      throw new ApiError(detail ?? httpMessage(response.status), 'http', response.status, detail !== null);
     }
     return response;
   } catch (error) {
@@ -639,6 +643,49 @@ function sleepAbortable(ms: number, signal: AbortSignal): Promise<void> {
   });
 }
 
+async function compressImageForUpload(file: File): Promise<File> {
+  if (file.type === 'video/mp4' || /\.mp4$/i.test(file.name)) return file;
+  if (typeof document === 'undefined') return file;
+
+  const objectUrl = URL.createObjectURL(file);
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const image = new Image();
+      image.onload = () => resolve(image);
+      image.onerror = () => reject(new Error(`Could not decode ${file.name}`));
+      image.src = objectUrl;
+    });
+
+    const srcWidth = img.naturalWidth || img.width;
+    const srcHeight = img.naturalHeight || img.height;
+    if (!srcWidth || !srcHeight) return file;
+
+    const scale = srcWidth > MAX_UPLOAD_IMAGE_WIDTH ? MAX_UPLOAD_IMAGE_WIDTH / srcWidth : 1;
+    const targetWidth = Math.max(1, Math.round(srcWidth * scale));
+    const targetHeight = Math.max(1, Math.round(srcHeight * scale));
+
+    const canvas = document.createElement('canvas');
+    canvas.width = targetWidth;
+    canvas.height = targetHeight;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return file;
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(0, 0, targetWidth, targetHeight);
+    ctx.drawImage(img, 0, 0, targetWidth, targetHeight);
+
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', UPLOAD_JPEG_QUALITY));
+    if (!blob) return file;
+    if (scale === 1 && blob.size >= file.size) return file;
+
+    const stem = file.name.replace(/\.[^.]+$/, '') || 'screenshot';
+    return new File([blob], `${stem}.jpg`, { type: 'image/jpeg', lastModified: file.lastModified });
+  } catch {
+    return file;
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
+}
+
 function sendUploadAttempt(
   files: File[],
   sessionTitle: string | undefined,
@@ -668,7 +715,7 @@ function sendUploadAttempt(
 
     const cleanup = () => signal.removeEventListener('abort', onAbort);
 
-    xhr.open('POST', `${API_PREFIX}/audits/analyze`);
+    xhr.open('POST', `${API_BASE_URL}/api/analyze`);
     xhr.responseType = 'json';
     xhr.setRequestHeader('Accept', 'application/json');
     xhr.upload.onprogress = (event) => {
@@ -678,7 +725,14 @@ function sendUploadAttempt(
     };
     xhr.onload = () => {
       cleanup();
-      const body = xhr.response;
+      let body: unknown = xhr.response;
+      if (body == null && xhr.responseText) {
+        try {
+          body = JSON.parse(xhr.responseText);
+        } catch {
+          body = null;
+        }
+      }
       if (xhr.status >= 200 && xhr.status < 300 && isApiAuditResponse(body)) {
         onProgress(1);
         resolve({
@@ -688,8 +742,8 @@ function sendUploadAttempt(
         });
         return;
       }
-      const detail = extractApiErrorDetail(body) ?? httpMessage(xhr.status);
-      reject(new ApiError(detail, xhr.status === 0 ? 'network' : 'http', xhr.status || null));
+      const detail = extractApiErrorDetail(body);
+      reject(new ApiError(detail ?? httpMessage(xhr.status), xhr.status === 0 ? 'network' : 'http', xhr.status || null, detail !== null));
     };
     xhr.onerror = () => {
       cleanup();
@@ -709,8 +763,8 @@ function sendUploadAttempt(
 }
 
 /**
- * Multipart upload to POST /api/v1/audits/analyze with byte-level progress and
- * automatic cold-start wake-up retries on network / 502-504 / timeout errors.
+ * Multipart upload to POST /api/analyze with client-side resize/JPEG compression
+ * (<= 1280px, 0.85 quality), byte-level progress, and cold-start auto-retry.
  */
 export function uploadAudit(
   files: File[],
@@ -721,9 +775,13 @@ export function uploadAudit(
   const controller = new AbortController();
 
   const promise = (async (): Promise<UploadAccepted> => {
+    const preparedFiles = await Promise.all(files.map(compressImageForUpload));
+    if (controller.signal.aborted) {
+      throw new ApiError('Upload cancelled', 'aborted');
+    }
     for (let attempt = 0; attempt <= UPLOAD_MAX_RETRIES; attempt++) {
       try {
-        return await sendUploadAttempt(files, sessionTitle, onProgress, controller.signal);
+        return await sendUploadAttempt(preparedFiles, sessionTitle, onProgress, controller.signal);
       } catch (error) {
         if (controller.signal.aborted || !isColdStartRetryableError(error) || attempt === UPLOAD_MAX_RETRIES) {
           throw error;
@@ -732,7 +790,11 @@ export function uploadAudit(
         onProgress(0);
         await sleepAbortable(UPLOAD_RETRY_WAIT_MS, controller.signal);
         try {
-          await getHealth(controller.signal);
+          await fetch(`${API_BASE_URL}/api/health`, {
+            method: 'GET',
+            cache: 'no-store',
+            signal: controller.signal,
+          });
         } catch {
           if (controller.signal.aborted) {
             throw new ApiError('Upload cancelled', 'aborted');

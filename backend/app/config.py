@@ -213,8 +213,8 @@ _FONT_CANDIDATES: dict[str, tuple[str, ...]] = {
     "sans": ("NotoSans-Regular.ttf", "DejaVuSans.ttf", "FreeSans.ttf", "arial.ttf", "segoeui.ttf"),
     "sans_bold": ("NotoSans-Bold.ttf", "DejaVuSans-Bold.ttf", "FreeSansBold.ttf", "arialbd.ttf", "segoeuib.ttf"),
     "mono": ("DejaVuSansMono.ttf", "NotoSansMono-Regular.ttf", "FreeMono.ttf", "consola.ttf", "cour.ttf"),
-    "devanagari": ("NotoSansDevanagari-Regular.ttf", "FreeSans.ttf", "Nirmala.ttc"),
-    "devanagari_bold": ("NotoSansDevanagari-Bold.ttf", "FreeSansBold.ttf", "Nirmala.ttc"),
+    "devanagari": ("NotoSansDevanagari-Regular.ttf", "NotoSansDevanagari-Medium.ttf", "FreeSans.ttf", "Nirmala.ttc", "DejaVuSans.ttf"),
+    "devanagari_bold": ("NotoSansDevanagari-Bold.ttf", "NotoSansDevanagari-Regular.ttf", "FreeSansBold.ttf", "Nirmala.ttc", "DejaVuSans-Bold.ttf"),
 }
 
 

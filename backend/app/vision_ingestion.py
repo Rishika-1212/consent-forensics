@@ -238,13 +238,15 @@ def _ingest_images(blobs: list[tuple[str, bytes, MediaKind]], settings: Settings
     kept: list[IngestedFrame] = []
     seen_sha: set[str] = set()
     kept_thumbs: list[np.ndarray] = []
+    # Screenshots are discrete user-chosen steps (often light-background UIs), so use a stricter near-identical SSIM floor than video frame sampling.
+    img_dup_threshold = max(settings.ssim_dedupe_threshold, 0.985)
     for frame in raw_frames:
         if frame.sha256 in seen_sha:
             continue
         gray = cv2.cvtColor(frame.rgb, cv2.COLOR_RGB2GRAY)
         scale = 360.0 / max(1, gray.shape[1])
         thumb = cv2.resize(gray, (360, max(1, round(gray.shape[0] * scale))), interpolation=cv2.INTER_AREA)
-        if any(prev.shape == thumb.shape and ssim(prev, thumb) > settings.ssim_dedupe_threshold for prev in kept_thumbs):
+        if any(prev.shape == thumb.shape and ssim(prev, thumb) > img_dup_threshold for prev in kept_thumbs):
             continue
         seen_sha.add(frame.sha256)
         kept_thumbs.append(thumb)

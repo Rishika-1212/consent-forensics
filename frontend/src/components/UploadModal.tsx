@@ -269,10 +269,21 @@ export function UploadPanel({ variant, onDone }: { variant: 'inline' | 'modal'; 
         setStage('');
         return;
       }
-      const message =
-        e instanceof ApiError && e.isUnavailable && e.status !== 404
-          ? 'The analysis server is unreachable right now. Your files stay on this device — try again, or explore a golden case study meanwhile.'
-          : describeError(e);
+      let message: string;
+      if (e instanceof ApiError) {
+        if (e.kind === 'http') {
+          message = e.hasServerDetail || !e.status ? e.message : `Server error (HTTP ${e.status}): ${e.message}`;
+        } else if (e.kind === 'timeout') {
+          message = `${e.message}. Please retry now that the analysis server is warm.`;
+        } else if (e.kind === 'network') {
+          message =
+            'The analysis server is unreachable right now. Your files stay on this device — try again, or explore a golden case study meanwhile.';
+        } else {
+          message = e.message;
+        }
+      } else {
+        message = describeError(e);
+      }
       setFailedStage(phaseRef.current);
       setError(message);
       setPhase('error');
