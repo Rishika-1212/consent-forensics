@@ -477,6 +477,10 @@ def _register_routes(app: FastAPI) -> None:
     async def health(request: Request) -> HealthResponse:
         return await _health_payload(request)
 
+    @app.get("/api/health", response_model=HealthResponse, tags=["ops"], include_in_schema=False)
+    async def api_root_health(request: Request) -> HealthResponse:
+        return await _health_payload(request)
+
     @app.get("/api/v1/health", response_model=HealthResponse, tags=["ops"])
     async def api_health(request: Request) -> HealthResponse:
         return await _health_payload(request)
@@ -577,6 +581,14 @@ def _register_routes(app: FastAPI) -> None:
         response_model=AuditResponseSchema,
         status_code=status.HTTP_201_CREATED,
         tags=["audits"],
+        responses=ERROR_RESPONSES,
+    )
+    @app.post(
+        "/api/analyze",
+        response_model=AuditResponseSchema,
+        status_code=status.HTTP_201_CREATED,
+        tags=["audits"],
+        include_in_schema=False,
         responses=ERROR_RESPONSES,
     )
     async def analyze(

@@ -39,11 +39,13 @@ const ACCEPT = [...UPLOAD_LIMITS.imageTypes, ...UPLOAD_LIMITS.videoTypes].join('
 let fileCounter = 0;
 
 function isVideo(file: File): boolean {
-  return (UPLOAD_LIMITS.videoTypes as readonly string[]).includes(file.type);
+  if ((UPLOAD_LIMITS.videoTypes as readonly string[]).includes(file.type)) return true;
+  return /\.mp4$/i.test(file.name);
 }
 
 function isImage(file: File): boolean {
-  return (UPLOAD_LIMITS.imageTypes as readonly string[]).includes(file.type);
+  if ((UPLOAD_LIMITS.imageTypes as readonly string[]).includes(file.type) || file.type === 'image/jpg') return true;
+  return /\.(png|jpe?g|webp)$/i.test(file.name);
 }
 
 /** Returns an error message, or null when the combined selection is acceptable to queue. */
@@ -211,7 +213,7 @@ export function UploadPanel({ variant, onDone }: { variant: 'inline' | 'modal'; 
 
       setPhase('uploading');
       setStage('Uploading evidence to the analysis server…');
-      const handle = uploadAudit(files, setProgress);
+      const handle = uploadAudit(files, setProgress, undefined, setStage);
       abortRef.current = handle.abort;
       const accepted = await handle.promise;
       storeUploadHashes(accepted.audit_id, hashes);

@@ -38,7 +38,11 @@ export const API_BASE_URL = RAW_BASE.replace(/\/+$/, '');
 export const API_PREFIX = `${API_BASE_URL}/api/v1`;
 
 const parsedTimeout = Number(import.meta.env.VITE_API_TIMEOUT_MS);
-const DEFAULT_TIMEOUT_MS = Number.isFinite(parsedTimeout) && parsedTimeout > 0 ? parsedTimeout : 30_000;
+const DEFAULT_TIMEOUT_MS = Number.isFinite(parsedTimeout) && parsedTimeout > 0 ? parsedTimeout : 90_000;
+export const UPLOAD_TIMEOUT_MS =
+  Number.isFinite(parsedTimeout) && parsedTimeout >= 90_000 ? parsedTimeout : 90_000;
+const UPLOAD_MAX_RETRIES = 2;
+const UPLOAD_RETRY_WAIT_MS = 3_000;
 
 export const UPLOAD_LIMITS = {
   minImages: 2,
@@ -534,7 +538,19 @@ function isBenchmarkReport(value: unknown): value is BenchmarkReport {
 /* ------------------------------ Endpoints ------------------------------ */
 
 export async function getHealth(signal?: AbortSignal): Promise<HealthResponse> {
-  return requestJson<HealthResponse>('/health', { signal, timeoutMs: 5000, absolutePath: true });
+  return requestJson<HealthResponse>('/health', { signal, timeoutMs: 60_000 });
+}
+
+/**
+ * Silent background wake-up ping fired on mount so free-tier Render instances
+ * spin up before the user finishes selecting screenshots.
+ */
+export async function warmBackend(): Promise<void> {
+  try {
+    await fetch(`${API_PREFIX}/health`, { method: 'GET', cache: 'no-store', keepalive: true });
+  } catch {
+    /* silent background wake-up */
+  }
 }
 
 export async function getPresets(signal?: AbortSignal): Promise<PresetSummary[]> {
@@ -598,21 +614,59 @@ export interface UploadHandle {
   abort: () => void;
 }
 
-/**
- * Multipart upload to POST /api/v1/audits/analyze with real byte-level progress.
- */
-export function uploadAudit(files: File[], onProgress: (fraction: number) => void, sessionTitle?: string): UploadHandle {
-  const xhr = new XMLHttpRequest();
+function isColdStartRetryableError(error: unknown): boolean {
+  if (!(error instanceof ApiError)) return false;
+  if (error.kind === 'network' || error.kind === 'timeout') return true;
+  return error.status === 502 || error.status === 503 || error.status === 504;
+}
+
+function sleepAbortable(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal.aborted) {
+      reject(new ApiError('Upload cancelled', 'aborted'));
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      signal.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    const onAbort = () => {
+      window.clearTimeout(timer);
+      reject(new ApiError('Upload cancelled', 'aborted'));
+    };
+    signal.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
+function sendUploadAttempt(
+  files: File[],
+  sessionTitle: string | undefined,
+  onProgress: (fraction: number) => void,
+  signal: AbortSignal,
+): Promise<UploadAccepted> {
   const form = new FormData();
   files.forEach((file, i) => {
-    const filename = files.length === 1 && file.type === 'video/mp4' ? file.name : `${String(i + 1).padStart(2, '0')}-${file.name}`;
+    const filename =
+      files.length === 1 && (file.type === 'video/mp4' || /\.mp4$/i.test(file.name))
+        ? file.name
+        : `${String(i + 1).padStart(2, '0')}-${file.name}`;
     form.append('files', file, filename);
   });
   if (sessionTitle?.trim()) {
     form.append('session_title', sessionTitle.trim());
   }
 
-  const promise = new Promise<UploadAccepted>((resolve, reject) => {
+  return new Promise<UploadAccepted>((resolve, reject) => {
+    if (signal.aborted) {
+      reject(new ApiError('Upload cancelled', 'aborted'));
+      return;
+    }
+    const xhr = new XMLHttpRequest();
+    const onAbort = () => xhr.abort();
+    signal.addEventListener('abort', onAbort, { once: true });
+
+    const cleanup = () => signal.removeEventListener('abort', onAbort);
+
     xhr.open('POST', `${API_PREFIX}/audits/analyze`);
     xhr.responseType = 'json';
     xhr.setRequestHeader('Accept', 'application/json');
@@ -622,6 +676,7 @@ export function uploadAudit(files: File[], onProgress: (fraction: number) => voi
       }
     };
     xhr.onload = () => {
+      cleanup();
       const body = xhr.response;
       if (xhr.status >= 200 && xhr.status < 300 && isApiAuditResponse(body)) {
         onProgress(1);
@@ -635,14 +690,60 @@ export function uploadAudit(files: File[], onProgress: (fraction: number) => voi
       const detail = extractApiErrorDetail(body) ?? httpMessage(xhr.status);
       reject(new ApiError(detail, xhr.status === 0 ? 'network' : 'http', xhr.status || null));
     };
-    xhr.onerror = () => reject(new ApiError('Could not reach the Consent-Forensics API to upload', 'network'));
-    xhr.ontimeout = () => reject(new ApiError('Upload and vision analysis timed out', 'timeout'));
-    xhr.onabort = () => reject(new ApiError('Upload cancelled', 'aborted'));
-    xhr.timeout = 180_000;
+    xhr.onerror = () => {
+      cleanup();
+      reject(new ApiError('Could not reach the Consent-Forensics API to upload', 'network'));
+    };
+    xhr.ontimeout = () => {
+      cleanup();
+      reject(new ApiError('Upload and vision analysis timed out', 'timeout'));
+    };
+    xhr.onabort = () => {
+      cleanup();
+      reject(new ApiError('Upload cancelled', 'aborted'));
+    };
+    xhr.timeout = UPLOAD_TIMEOUT_MS;
     xhr.send(form);
   });
+}
 
-  return { promise, abort: () => xhr.abort() };
+/**
+ * Multipart upload to POST /api/v1/audits/analyze with byte-level progress and
+ * automatic cold-start wake-up retries on network / 502-504 / timeout errors.
+ */
+export function uploadAudit(
+  files: File[],
+  onProgress: (fraction: number) => void,
+  sessionTitle?: string,
+  onStatus?: (status: string) => void,
+): UploadHandle {
+  const controller = new AbortController();
+
+  const promise = (async (): Promise<UploadAccepted> => {
+    for (let attempt = 0; attempt <= UPLOAD_MAX_RETRIES; attempt++) {
+      try {
+        return await sendUploadAttempt(files, sessionTitle, onProgress, controller.signal);
+      } catch (error) {
+        if (controller.signal.aborted || !isColdStartRetryableError(error) || attempt === UPLOAD_MAX_RETRIES) {
+          throw error;
+        }
+        onStatus?.('Waking analysis server & uploading frames...');
+        onProgress(0);
+        await sleepAbortable(UPLOAD_RETRY_WAIT_MS, controller.signal);
+        try {
+          await getHealth(controller.signal);
+        } catch {
+          if (controller.signal.aborted) {
+            throw new ApiError('Upload cancelled', 'aborted');
+          }
+          /* Proceed with upload retry even if the wake-up health check timed out or errored */
+        }
+      }
+    }
+    throw new ApiError('Could not reach the Consent-Forensics API to upload', 'network');
+  })();
+
+  return { promise, abort: () => controller.abort() };
 }
 
 /** Downloads the sealed NCH dossier as a binary PDF Blob. */

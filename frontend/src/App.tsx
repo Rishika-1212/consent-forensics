@@ -3,6 +3,7 @@ import { ArrowLeft, Compass } from 'lucide-react';
 import BenchmarkModal from './components/BenchmarkModal';
 import TopControlBar, { type LandingSection } from './components/TopControlBar';
 import UploadModal from './components/UploadModal';
+import { warmBackend } from './api/client';
 import { useApiHealth } from './hooks/useAudit';
 import { handleLinkClick, paths, useRoute } from './lib/router';
 import AuditWorkspacePage from './pages/AuditWorkspacePage';
@@ -30,6 +31,10 @@ export default function App() {
   const route = useRoute();
   const apiHealth = useApiHealth();
   const [uploadOpen, setUploadOpen] = useState(false);
+
+  useEffect(() => {
+    void warmBackend();
+  }, []);
   const [benchmarkOpen, setBenchmarkOpen] = useState(false);
 
   const openUpload = useCallback(() => setUploadOpen(true), []);

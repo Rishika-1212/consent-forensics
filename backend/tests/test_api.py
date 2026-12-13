@@ -152,6 +152,8 @@ def test_health(client: TestClient) -> None:
     assert body["presets_ready"] is True
     assert body["vlm_configured"] is False
     assert client.get("/health").headers["x-request-id"]
+    assert client.get("/api/health").status_code == 200
+    assert client.get("/api/v1/health").status_code == 200
 
 
 def test_request_id_is_propagated(client: TestClient) -> None:
@@ -160,9 +162,20 @@ def test_request_id_is_propagated(client: TestClient) -> None:
 
 
 def test_cors_allows_vercel_and_localhost(client: TestClient) -> None:
-    for origin in ("https://darkpattern-court.vercel.app", "http://localhost:3000"):
+    for origin in ("https://darkpattern-court.vercel.app", "https://preview.consent-forensics.vercel.app", "http://localhost:3000"):
         r = client.options("/api/v1/cases/presets", headers={"Origin": origin, "Access-Control-Request-Method": "GET"})
         assert r.headers.get("access-control-allow-origin") == origin
+        for analyze_path in ("/api/v1/audits/analyze", "/api/analyze"):
+            preflight = client.options(
+                analyze_path,
+                headers={
+                    "Origin": origin,
+                    "Access-Control-Request-Method": "POST",
+                    "Access-Control-Request-Headers": "content-type",
+                },
+            )
+            assert preflight.status_code == 200
+            assert preflight.headers.get("access-control-allow-origin") == origin
     r = client.options("/api/v1/cases/presets", headers={"Origin": "https://evil.example", "Access-Control-Request-Method": "GET"})
     assert "access-control-allow-origin" not in r.headers
 
